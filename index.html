@@ -299,7 +299,16 @@ const KEY='ccarp-study-v1';
 let S;
 const fresh=()=>({ev:[],diag:[],sims:[],ch:{},onb:0,xp:0,days:{},streak:0,last:'',hearts:5,hts:Date.now(),sk:{},q:{},walk:{},match:{},tests:{},mocks:[],plan:{},sound:true,goal:60});
 try{S=Object.assign(fresh(),JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){S=fresh()}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const save=()=>{S.ts=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){};queuePush()};
+/* account sync (Claude-hosted copy only): progress + a summary for the home-screen widget */
+let DBD=null,dbT=null,dbBusy=false,dbAgain=false;
+function nodesDone(){let d=0,t=0;DOM.forEach(u=>{t+=u.skills.length+4;d+=(S.ch[u.id]?1:0)+u.skills.filter(s=>(S.sk[s.id]||0)>0).length+(S.walk[u.id]?1:0)+(S.match[u.id]?1:0)+((S.tests[u.id]||0)>=80?1:0)});return[d,t]}
+function summary(){const R=RM(),[d,t]=nodesDone(),ls=S.sims[S.sims.length-1];return{done:d,total:t,pct:Math.round(d/t*100),st:R.st,label:R.label,pass:R.n?Math.round(R.pass*100):null,scaled:R.n?R.scaled:null,lastSim:ls?ls.scaled:null,due:dueList().length,streak:S.streak}}
+function queuePush(){if(!DBD)return;clearTimeout(dbT);dbT=setTimeout(pushNow,2500)}
+async function pushNow(){if(!DBD)return;if(dbBusy){dbAgain=true;return}dbBusy=true;try{const st=JSON.parse(JSON.stringify(S));st.ev=(st.ev||[]).slice(-1200);await DBD.set({state:st,sum:summary(),at:new Date().toISOString()})}catch(e){}dbBusy=false;if(dbAgain){dbAgain=false;queuePush()}}
+async function initSync(){try{if(!window.claude||typeof window.claude.use!=='function')return;const db=await window.claude.use('db'),u=await window.claude.use('user');if(!db||!u)return;const id=await u.id();if(!id)return;const ref=db.doc('progress/'+id);const snap=await ref.get();
+ if(snap.exists){const r=snap.data();if(r&&r.state&&(r.state.ts||0)>(S.ts||0)){S=Object.assign(fresh(),JSON.parse(JSON.stringify(r.state)));try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(!P)render()}DBD=ref;if(!r||!r.state||(S.ts||0)>(r.state.ts||0))queuePush()}
+ else if(!(snap.metadata&&snap.metadata.fromCache)){DBD=ref;if((S.ev||[]).length)queuePush()}}catch(e){}}
 document.querySelectorAll('[data-i]').forEach(e=>e.outerHTML=ICON[e.dataset.i]);
 
 /* hearts refill: 1 per 30 minutes */
@@ -700,6 +709,7 @@ function guide(){
 
 document.addEventListener('keydown',e=>{if(!P)return;const k=e.key;if(k==='Enter'){const b=$('#go')||$('#chk')||$('#nx');if(b&&!b.disabled){e.preventDefault();b.click()}}else if(/^[1-5]$/.test(k)){const o=document.querySelectorAll('.opt')[+k-1];if(o)o.click()}});
 render();
+initSync();
 if(!S.onb)setTimeout(()=>showCase(true),400);
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!location.hostname.endsWith('claude.ai')&&!location.hostname.endsWith('claudeusercontent.com')){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 }
